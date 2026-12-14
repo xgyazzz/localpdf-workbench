@@ -20,6 +20,7 @@ interface PageCardProps {
   outputIndex: number; // 1-based
   sourceFile: SourcePdfFile;
   isSelected: boolean;
+  selectionOrder?: number; // 1-based order in selectedIds
   onSelect: (pageId: string, mode: 'single' | 'toggle' | 'range') => void;
   onPreview: (pageId: string) => void;
   onRotate: (pageId: string) => void;
@@ -31,6 +32,7 @@ export function PageCard({
   outputIndex,
   sourceFile,
   isSelected,
+  selectionOrder,
   onSelect,
   onPreview,
   onRotate,
@@ -79,10 +81,8 @@ export function PageCard({
   const handleCardClick = (e: MouseEvent) => {
     if (e.shiftKey) {
       onSelect(page.id, 'range');
-    } else if (e.ctrlKey || e.metaKey) {
-      onSelect(page.id, 'toggle');
     } else {
-      onSelect(page.id, 'single');
+      onSelect(page.id, 'toggle');
     }
   };
 
@@ -92,11 +92,11 @@ export function PageCard({
       style={style}
       onClick={handleCardClick}
       onDoubleClick={() => onPreview(page.id)}
-      className={`group relative rounded-2xl border bg-white dark:bg-slate-900 p-2.5 select-none transition-all duration-150 ${
+      className={`group relative rounded-2xl border bg-white dark:bg-slate-900 p-2.5 select-none cursor-pointer transition-all duration-150 ${
         isDragging
           ? 'z-40 opacity-90 scale-[1.03] shadow-2xl border-indigo-500 ring-2 ring-indigo-500/40'
           : isSelected
-            ? 'border-indigo-500 ring-2 ring-indigo-500/30 shadow-md'
+            ? 'border-indigo-500 ring-2 ring-indigo-500/30 shadow-md bg-indigo-50/30 dark:bg-indigo-950/20'
             : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md'
       }`}
     >
@@ -124,14 +124,14 @@ export function PageCard({
             e.stopPropagation();
             onSelect(page.id, 'toggle');
           }}
-          title="選択切替"
-          className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+          title={isSelected ? `選択中（${selectionOrder}番目）・クリックで解除` : 'クリックで選択'}
+          className={`min-w-6 h-6 px-1 rounded-md border flex items-center justify-center text-xs font-bold transition-colors cursor-pointer ${
             isSelected
-              ? 'bg-indigo-600 border-indigo-600 text-white'
+              ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
               : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-transparent group-hover:border-indigo-400'
           }`}
         >
-          <Check className="w-3.5 h-3.5" />
+          {isSelected && selectionOrder ? selectionOrder : <Check className="w-3.5 h-3.5" />}
         </button>
       </div>
 

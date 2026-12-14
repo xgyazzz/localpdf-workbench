@@ -211,12 +211,18 @@ export function workbenchReducer(state: WorkbenchState, action: WorkbenchAction)
       const ids = state.pages
         .filter((p) => p.sourceFileId === action.fileId)
         .map((p) => p.id);
-      const allAlreadySelected =
-        ids.length > 0 && ids.every((id) => state.selectedIds.includes(id));
+      if (ids.length === 0) return state;
+      const idSet = new Set(ids);
+      const allAlreadySelected = ids.every((id) => state.selectedIds.includes(id));
+      const nextSelected = allAlreadySelected
+        ? state.selectedIds.filter((id) => !idSet.has(id))
+        : Array.from(new Set([...state.selectedIds, ...ids]));
       return {
         ...state,
-        selectedIds: allAlreadySelected ? [] : ids,
-        lastSelectedId: ids[0] ?? null,
+        selectedIds: nextSelected,
+        lastSelectedId: allAlreadySelected
+          ? (nextSelected[nextSelected.length - 1] ?? null)
+          : ids[ids.length - 1],
       };
     }
 

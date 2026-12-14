@@ -114,4 +114,42 @@ describe('workbenchReducer', () => {
     });
     expect(cleared.pages[1].annotation).toBeUndefined();
   });
+
+  it('preserves click order on toggle multi-select and toggles by file additively', () => {
+    const { state } = createFixture();
+    const fileB: SourcePdfFile = {
+      id: 'f2',
+      name: 'report.pdf',
+      bytes: new Uint8Array([4, 5]),
+      pageCount: 2,
+      colorIndex: 1,
+      sizeBytes: 2,
+    };
+    const withTwoFiles = workbenchReducer(state, {
+      type: 'ADD_FILES',
+      files: [fileB],
+      newPages: [
+        { id: 'b1', sourceFileId: 'f2', sourcePageIndex: 0, rotation: 0 },
+        { id: 'b2', sourceFileId: 'f2', sourcePageIndex: 1, rotation: 0 },
+      ],
+    });
+
+    // Click p3 -> b1 -> p1 in order
+    const t1 = workbenchReducer(withTwoFiles, { type: 'SELECT_PAGE', pageId: 'p3', mode: 'toggle' });
+    const t2 = workbenchReducer(t1, { type: 'SELECT_PAGE', pageId: 'b1', mode: 'toggle' });
+    const t3 = workbenchReducer(t2, { type: 'SELECT_PAGE', pageId: 'p1', mode: 'toggle' });
+    expect(t3.selectedIds).toEqual(['p3', 'b1', 'p1']);
+
+    // Deselect middle item keeps remaining order
+    const t4 = workbenchReducer(t3, { type: 'SELECT_PAGE', pageId: 'b1', mode: 'toggle' });
+    expect(t4.selectedIds).toEqual(['p3', 'p1']);
+
+    // Selecting fileB adds its pages without wiping existing fileA selections
+    const byFileAdd = workbenchReducer(t4, { type: 'SELECT_BY_FILE', fileId: 'f2' });
+    expect(byFileAdd.selectedIds).toEqual(['p3', 'p1', 'b1', 'b2']);
+
+    // Clicking fileB again only unselects fileB pages
+    const byFileRemove = workbenchReducer(byFileAdd, { type: 'SELECT_BY_FILE', fileId: 'f2' });
+    expect(byFileRemove.selectedIds).toEqual(['p3', 'p1']);
+  });
 });
