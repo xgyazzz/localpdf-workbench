@@ -13,6 +13,7 @@ interface ExportModalProps {
   pages: PdfPageItem[];
   selectedIds: string[];
   files: Record<string, SourcePdfFile>;
+  initialMode?: ExportMode;
   isExporting: boolean;
   onClose: () => void;
   onExportMerged: (targetPages: PdfPageItem[], fileName: string) => Promise<void>;
@@ -34,22 +35,41 @@ export function ExportModal({
   pages,
   selectedIds,
   files,
+  initialMode,
   isExporting,
   onClose,
   onExportMerged,
   onExportSplitZip,
 }: ExportModalProps) {
-  const [mode, setMode] = useState<ExportMode>('merged');
+  const defaultMode: ExportMode =
+    initialMode === 'selected' && selectedIds.length > 0
+      ? 'selected'
+      : initialMode ?? (selectedIds.length > 0 ? 'selected' : 'merged');
+
+  const [mode, setMode] = useState<ExportMode>(defaultMode);
+  const [selectedOrder, setSelectedOrder] = useState<'selection' | 'workbench'>('selection');
   const today = useMemo(() => formatDateYYYYMMDD(new Date()), []);
-  const [mergedName, setMergedName] = useState(`整理済み資料_${today}`);
+  const [mergedName, setMergedName] = useState(
+    defaultMode === 'selected' ? `組み合わせPDF_${today}` : `整理済み資料_${today}`
+  );
   const [prefix, setPrefix] = useState('資料');
   const [template, setTemplate] = useState('{prefix}_{index:02d}_{source}');
 
+  const pageById = useMemo(() => {
+    const map = new Map<string, PdfPageItem>();
+    for (const p of pages) map.set(p.id, p);
+    return map;
+  }, [pages]);
+
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const selectedPages = useMemo(
-    () => pages.filter((p) => selectedSet.has(p.id)),
-    [pages, selectedSet]
-  );
+  const selectedPages = useMemo(() => {
+    if (selectedOrder === 'selection') {
+      return selectedIds
+        .map((id) => pageById.get(id))
+        .filter((p): p is PdfPageItem => Boolean(p));
+    }
+    return pages.filter((p) => selectedSet.has(p.id));
+  }, [pages, selectedIds, selectedOrder, pageById, selectedSet]);
 
   const splitTargetPages = selectedPages.length > 0 ? selectedPages : pages;
 
@@ -67,13 +87,22 @@ export function ExportModal({
     return deduplicateFileNames(raw);
   }, [splitTargetPages, template, files, prefix]);
 
+  const handleModeChange = (nextMode: ExportMode) => {
+    setMode(nextMode);
+    if (nextMode === 'selected' && mergedName === `整理済み資料_${today}`) {
+      setMergedName(`組み合わせPDF_${today}`);
+    } else if (nextMode === 'merged' && mergedName === `組み合わせPDF_${today}`) {
+      setMergedName(`整理済み資料_${today}`);
+    }
+  };
+
   const handleSubmit = async () => {
     if (mode === 'merged') {
       const safe = `${sanitizeFileName(stripPdfExtension(mergedName))}.pdf`;
       await onExportMerged(pages, safe);
     } else if (mode === 'selected') {
       if (selectedPages.length === 0) return;
-      const safe = `${sanitizeFileName(stripPdfExtension(mergedName))}_抽出.pdf`;
+      const safe = `${sanitizeFileName(stripPdfExtension(mergedName))}.pdf`;
       await onExportMerged(selectedPages, safe);
     } else {
       const zipSafe = `${sanitizeFileName(prefix || 'split')}_${today}.zip`;
@@ -113,7 +142,7 @@ export function ExportModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               type="button"
-              onClick={() => setMode('merged')}
+              onClick={() => handleModeChange('merged')}
               className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                 mode === 'merged'
                   ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20'
@@ -130,7 +159,7 @@ export function ExportModal({
             <button
               type="button"
               disabled={selectedPages.length === 0}
-              onClick={() => setMode('selected')}
+              onClick={() => handleModeChange('selected')}
               className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 mode === 'selected'
                   ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20'
@@ -138,17 +167,17 @@ export function ExportModal({
               }`}
             >
               <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-1.5" />
-              <div className="font-semibold text-sm">選択ページを抽出</div>
+              <div className="font-semibold text-sm">選択ページを組み合わせ</div>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {selectedPages.length > 0
-                  ? `選択中の ${selectedPages.length} ページのみ`
+                  ? `選択中の ${selectedPages.length} ページを1つのPDFへ`
                   : 'ページを選択すると利用可能'}
               </div>
             </button>
 
             <button
               type="button"
-              onClick={() => setMode('split-zip')}
+              onClick={() => handleModeChange('split-zip')}
               className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                 mode === 'split-zip'
                   ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20'
@@ -165,17 +194,70 @@ export function ExportModal({
 
           {/* Options per mode */}
           {mode !== 'split-zip' ? (
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">出力ファイル名</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={mergedName}
-                  onChange={(e) => setMergedName(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-                <span className="text-sm font-mono text-slate-500">.pdf</span>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">出力ファイル名</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={mergedName}
+                    onChange={(e) => setMergedName(e.target.value)}
+                    className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <span className="text-sm font-mono text-slate-500">.pdf</span>
+                </div>
               </div>
+
+              {mode === 'selected' && selectedPages.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">組み合わせる順番</span>
+                    <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-950">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder('selection')}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          selectedOrder === 'selection'
+                            ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        選択した順（番号順）
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder('workbench')}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          selectedOrder === 'workbench'
+                            ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        画面の表示順
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 p-3">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
+                      結合されるページ順（全 {selectedPages.length} ページ）
+                    </div>
+                    <ol className="max-h-32 overflow-y-auto space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                      {selectedPages.slice(0, 10).map((item, i) => (
+                        <li key={item.id} className="truncate">
+                          <span className="font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">
+                            {i + 1}.
+                          </span>
+                          {files[item.sourceFileId]?.name ?? 'document'}（元 p.{item.sourcePageIndex + 1}）
+                        </li>
+                      ))}
+                      {selectedPages.length > 10 && (
+                        <li className="text-slate-400">...他 {selectedPages.length - 10} ページ</li>
+                      )}
+                    </ol>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-3.5">

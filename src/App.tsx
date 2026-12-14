@@ -40,7 +40,13 @@ import {
 } from './lib/pdfService';
 import { generateSampleBundle } from './lib/samplePdf';
 import { initialWorkbenchState, workbenchReducer } from './lib/workbenchReducer';
-import type { PageAnnotation, PdfPageItem, SourcePdfFile, ToastMessage } from './types/pdf';
+import type {
+  ExportMode,
+  PageAnnotation,
+  PdfPageItem,
+  SourcePdfFile,
+  ToastMessage,
+} from './types/pdf';
 
 export function App() {
   const [state, dispatch] = useReducer(workbenchReducer, initialWorkbenchState);
@@ -53,6 +59,7 @@ export function App() {
 
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportInitialMode, setExportInitialMode] = useState<ExportMode | undefined>(undefined);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [isLoadingSample, setIsLoadingSample] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -256,7 +263,11 @@ export function App() {
     return map;
   }, [state.pages]);
 
-  const selectedSet = useMemo(() => new Set(state.selectedIds), [state.selectedIds]);
+  const selectedOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    state.selectedIds.forEach((id, idx) => map.set(id, idx + 1));
+    return map;
+  }, [state.selectedIds]);
 
   const previewIndex = useMemo(
     () => (previewPageId ? state.pages.findIndex((p) => p.id === previewPageId) : -1),
@@ -387,7 +398,10 @@ export function App() {
               dispatch({ type: 'DELETE_PAGES', pageIds: state.selectedIds });
               pushToast(`${count}ページを削除しました（Ctrl+Zで復元）`);
             }}
-            onOpenExport={() => setExportOpen(true)}
+            onOpenExport={(mode) => {
+              setExportInitialMode(mode);
+              setExportOpen(true);
+            }}
           />
 
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
@@ -404,13 +418,15 @@ export function App() {
                   {state.pages.map((page, index) => {
                     const sourceFile = state.files[page.sourceFileId];
                     if (!sourceFile) return null;
+                    const selectionOrder = selectedOrderMap.get(page.id);
                     return (
                       <PageCard
                         key={page.id}
                         page={page}
                         outputIndex={index + 1}
                         sourceFile={sourceFile}
-                        isSelected={selectedSet.has(page.id)}
+                        isSelected={selectionOrder !== undefined}
+                        selectionOrder={selectionOrder}
                         onSelect={(pageId, mode) =>
                           dispatch({ type: 'SELECT_PAGE', pageId, mode })
                         }
@@ -430,7 +446,7 @@ export function App() {
             </DndContext>
 
             <p className="mt-8 text-center text-xs text-slate-400 dark:text-slate-500">
-              ヒント：ドラッグで並び替え / ダブルクリックで拡大＆メモ書き / Shift+クリックで範囲選択 /{' '}
+              ヒント：クリックで複数選択（選択した順でPDF作成OK） / Shift+クリックで範囲選択 / ドラッグで並び替え / ダブルクリックで拡大＆メモ書き /{' '}
               <kbd className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono">
                 ?
               </kbd>{' '}
@@ -480,6 +496,7 @@ export function App() {
           pages={state.pages}
           selectedIds={state.selectedIds}
           files={state.files}
+          initialMode={exportInitialMode}
           isExporting={isExporting}
           onClose={() => setExportOpen(false)}
           onExportMerged={handleExportMerged}

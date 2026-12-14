@@ -2,10 +2,12 @@ import {
   CheckSquare,
   Copy,
   Download,
+  FilePlus2,
   RotateCcw,
   RotateCw,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import { SOURCE_COLORS, type SourcePdfFile } from '../types/pdf';
 
@@ -20,7 +22,7 @@ interface ToolbarProps {
   onRotateSelected: (delta: 90 | -90) => void;
   onDuplicateSelected: () => void;
   onDeleteSelected: () => void;
-  onOpenExport: () => void;
+  onOpenExport: (mode?: 'merged' | 'selected') => void;
 }
 
 export function Toolbar({
@@ -78,8 +80,20 @@ export function Toolbar({
               ) : (
                 <Square className="w-3.5 h-3.5 text-slate-400" />
               )}
-              {allSelected ? '選択解除' : 'すべて選択'}
+              {allSelected ? 'すべて解除' : 'すべて選択'}
             </button>
+
+            {selectedCount > 0 && !allSelected && (
+              <button
+                type="button"
+                onClick={onClearSelection}
+                title="選択をすべて解除 (Esc)"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                選択解除
+              </button>
+            )}
 
             <span className="text-xs text-slate-500 dark:text-slate-400 px-1.5">
               全 <strong className="text-slate-800 dark:text-slate-200">{totalPages}</strong> ページ
@@ -133,15 +147,28 @@ export function Toolbar({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenExport}
-            disabled={totalPages === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-sm shadow-indigo-500/25 disabled:opacity-40 transition-all cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            書き出し・リネーム保存
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenExport('selected')}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
+              >
+                <FilePlus2 className="w-4 h-4" />
+                選択した {selectedCount} ページでPDF作成
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onOpenExport()}
+              disabled={totalPages === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-sm shadow-indigo-500/25 disabled:opacity-40 transition-all cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              書き出し・リネーム保存
+            </button>
+          </div>
         </div>
       </div>
     </div>
